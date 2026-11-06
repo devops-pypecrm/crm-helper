@@ -1,8 +1,10 @@
 package com.pypecrm.recorder
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -46,6 +48,27 @@ class MainActivity : FlutterActivity() {
                         }
                         startActivity(intent)
                     }
+                    result.success(null)
+                }
+
+                // Whether this app is already exempt from Doze/App Standby
+                // battery optimization. OEM battery management can kill the
+                // foreground monitoring service outright, which looks like
+                // "calls not syncing" but is really "the app wasn't running."
+                "isIgnoringBatteryOptimizations" -> {
+                    val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(powerManager.isIgnoringBatteryOptimizations(packageName))
+                }
+
+                // Android allows requesting this exemption directly (unlike
+                // install-permission, which only allows opening settings) via
+                // ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS — shows a system
+                // confirmation dialog rather than silently granting it.
+                "requestIgnoreBatteryOptimizations" -> {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
                     result.success(null)
                 }
 

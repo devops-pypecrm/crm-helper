@@ -5,7 +5,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pypecrm.call_recording_engine.data.CallLogReconcilePrefs
@@ -76,6 +78,22 @@ class CallRecordingEnginePlugin :
         when (call.method) {
             "checkPermissions" -> result.success(checkPermissions())
             "requestPermissions" -> requestPermissions(result)
+            "openAppSettings" -> {
+                // Fallback for when a permission is "permanently denied" —
+                // the user (or an OEM pre-screen) picked "Don't ask again",
+                // so ActivityCompat.requestPermissions() above no longer
+                // shows a system dialog at all; it just immediately calls
+                // back denied, which made the "Grant" button look broken
+                // with no way to actually fix it. This opens the app's own
+                // info page, where the permission toggles are always
+                // reachable by hand.
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${appContext.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                result.success(null)
+            }
             "startMonitoring" -> {
                 EngineStats(appContext).monitoringEnabled = true
                 startService(CallMonitorService.ACTION_ENSURE_RUNNING)

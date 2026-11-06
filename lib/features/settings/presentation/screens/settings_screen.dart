@@ -5,11 +5,13 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/navigation/app_page_route.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/premium_button.dart';
 import '../../../../core/widgets/premium_card.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../auth/providers/session_provider.dart';
 import '../../../onboarding/presentation/screens/onboarding_screen.dart';
 import '../../../status/providers/engine_provider.dart';
+import '../../data/battery_optimization.dart';
 
 /// Native-recording event names this screen cares about — written by
 /// `NativeRecordingScanner.kt` on every Tier 0 scan attempt (a scan runs
@@ -38,11 +40,45 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<_Tier0Diagnostic>? _diagnosticFuture;
+  Future<bool>? _batteryExemptFuture;
+  Future<Map<String, bool>>? _permissionsFuture;
 
   @override
   void initState() {
     super.initState();
     _loadDiagnostic();
+    _loadBatteryStatus();
+    _loadPermissions();
+  }
+
+  void _loadPermissions() {
+    setState(() {
+      _permissionsFuture = ref.read(callRecordingEngineProvider).checkPermissions();
+    });
+  }
+
+  Future<void> _requestMissingPermissions() async {
+    await ref.read(callRecordingEngineProvider).requestPermissions();
+    if (mounted) _loadPermissions();
+  }
+
+  Future<void> _openAppSettings() async {
+    await ref.read(callRecordingEngineProvider).openAppSettings();
+    // Separate Activity — re-check once the user comes back to us.
+    if (mounted) _loadPermissions();
+  }
+
+  void _loadBatteryStatus() {
+    setState(() {
+      _batteryExemptFuture = ref.read(batteryOptimizationProvider).isIgnoringBatteryOptimizations();
+    });
+  }
+
+  Future<void> _requestBatteryExemption() async {
+    await ref.read(batteryOptimizationProvider).requestIgnoreBatteryOptimizations();
+    // The system dialog is a separate Activity — by the time the user comes
+    // back here the grant (or denial) has already happened, so re-check.
+    if (mounted) _loadBatteryStatus();
   }
 
   void _loadDiagnostic() {
@@ -107,33 +143,89 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           const SectionHeader('Account'),
-          PremiumCard(
-            onTap: () => Navigator.of(context).push(
-              AppPageRoute(builder: (_) => const OnboardingScreen(fromStatusScreen: true)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: kBrandSurface, borderRadius: BorderRadius.circular(14)),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.verified_user_outlined, color: kBrandColor, size: 22),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Permissions', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                      SizedBox(height: 2),
-                      Text('Review required permissions', style: TextStyle(color: Colors.black54)),
+          FutureBuilder<Map<String, bool>>(
+            future: _permissionsFuture,
+            builder: (context, snapshot) {
+              final permissions = snapshot.data;
+              final allGranted = permissions != null &&
+                  permissions.isNotEmpty &&
+                  permissions.values.every((granted) => granted);
+              final grantedCount = permissions?.values.where((v) => v).length ?? 0;
+              final totalCount = permissions?.length ?? 0;
+
+              return PremiumCard(
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    AppPageRoute(builder: (_) => const OnboardingScreen(fromStatusScreen: true)),
+                  );
+                  if (mounted) _loadPermissions();
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: permissions == null
+                                ? kBrandSurface
+                                : (allGranted ? kBrandSurface : Colors.orange.withValues(alpha: 0.12)),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            permissions == null
+                                ? Icons.verified_user_outlined
+                                : (allGranted ? Icons.check_circle : Icons.error_outline),
+                            color: permissions == null
+                                ? kBrandColor
+                                : (allGranted ? kBrandColor : Colors.orange),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Permissions',
+                                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                              const SizedBox(height: 2),
+                              Text(
+                                permissions == null
+                                    ? 'Checking…'
+                                    : (allGranted
+                                        ? 'All required permissions granted'
+                                        : '$grantedCount of $totalCount granted — calls may not be '
+                                            'syncing without these'),
+                                style: const TextStyle(color: Colors.black54),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right, color: Colors.black38),
+                      ],
+                    ),
+                    if (permissions != null && !allGranted) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SecondaryButton(label: 'Grant', onPressed: _requestMissingPermissions),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SecondaryButton(label: 'Open app settings', onPressed: _openAppSettings),
+                          ),
+                        ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                const Icon(Icons.chevron_right, color: Colors.black38),
-              ],
-            ),
+              );
+            },
           ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.08),
           const SizedBox(height: 10),
           PremiumCard(
@@ -176,6 +268,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               return _Tier0DiagnosticCard(diagnostic: snapshot.data!, dateFormat: dateFormat);
             },
           ).animate().fadeIn(delay: 120.ms, duration: 350.ms).slideY(begin: 0.08),
+          const SizedBox(height: 24),
+          const SectionHeader('Battery optimization'),
+          FutureBuilder<bool>(
+            future: _batteryExemptFuture,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const PremiumCard(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                );
+              }
+              final exempt = snapshot.data!;
+              return PremiumCard(
+                onTap: exempt ? null : _requestBatteryExemption,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      exempt ? Icons.check_circle : Icons.battery_alert_outlined,
+                      color: exempt ? kBrandColor : Colors.orange,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            exempt ? 'Battery optimization disabled' : 'Battery optimization is on',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            exempt
+                                ? "This phone won't kill the app in the background to save battery."
+                                : 'Some phones (Xiaomi, Oppo, Vivo, Realme and others) can kill this '
+                                    "app in the background to save battery — if that happens, it stops "
+                                    "catching calls until it's reopened. Tap to disable battery "
+                                    "optimization for this app.",
+                            style: const TextStyle(color: Colors.black54, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!exempt) const Icon(Icons.chevron_right, color: Colors.black38),
+                  ],
+                ),
+              );
+            },
+          ).animate().fadeIn(delay: 180.ms, duration: 350.ms).slideY(begin: 0.08),
         ],
       ),
     );

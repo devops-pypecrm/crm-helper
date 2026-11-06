@@ -24,6 +24,12 @@
          lets the user grant "install unknown apps" for this app specifically
          via canRequestInstalls()/openInstallPermissionSettings(). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets the user exempt this app from Doze/App Standby battery
+         optimization — OEM battery management (common on Xiaomi/Oppo/Vivo/
+         Realme) can silently kill the foreground call-monitoring service,
+         which looks like "calls not syncing" but is really "app wasn't
+         running at all." See Settings screen's battery optimization card. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:label="PypeCRM Helper"

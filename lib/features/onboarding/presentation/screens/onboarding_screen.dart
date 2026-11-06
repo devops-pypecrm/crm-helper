@@ -53,6 +53,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     await _refresh();
   }
 
+  Future<void> _openAppSettings() async {
+    await ref.read(callRecordingEngineProvider).openAppSettings();
+    // Same pattern as the battery-optimization exemption: the settings page
+    // is a separate Activity, so re-check once the user comes back to us.
+    if (mounted) await _refresh();
+  }
+
   Future<void> _finish() async {
     if (_allPermissionsGranted) {
       await ref.read(callRecordingEngineProvider).startMonitoring();
@@ -98,6 +105,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ).animate().fadeIn(delay: 140.ms, duration: 350.ms).slideY(begin: 0.1),
                 if (!_readyToFinish) ...[
                   const SizedBox(height: 10),
+                  Center(
+                    child: TextButton(
+                      onPressed: _openAppSettings,
+                      child: const Text("Permission not turning on? Open app settings"),
+                    ),
+                  ),
                   Center(
                     child: TextButton(onPressed: _finish, child: const Text('Skip for now')),
                   ),

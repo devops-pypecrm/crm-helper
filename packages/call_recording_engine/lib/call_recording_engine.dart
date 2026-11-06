@@ -32,6 +32,13 @@ class CallRecordingEngine {
     return (raw ?? const {}).map((key, value) => MapEntry(key, value as bool? ?? false));
   }
 
+  /// Opens this app's system "App info" page. Needed because once a
+  /// permission has been denied with "Don't ask again" (or an OEM blocks the
+  /// dialog outright), [requestPermissions] can no longer show a system
+  /// prompt at all — Android just immediately reports it denied — so this is
+  /// the only remaining way for the user to actually grant it.
+  Future<void> openAppSettings() => _channel.invokeMethod('openAppSettings');
+
   /// Enables monitoring: persists the flag natively and starts the
   /// always-on foreground service that watches for calls. Call only after
   /// the required permissions are granted and the user is signed in
